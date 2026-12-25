@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fastest llama.cpp settings for an 8 GB graphics card</title><meta name="description" content="Measured llama-server settings for three models on one 8 GB card, what each flag does, and how to find the fastest ones for your own PC."><link rel="canonical" href="https://nri99.github.io/fastest-llama-cpp-settings/">
+<meta property="og:title" content="Fastest llama.cpp settings for an 8 GB graphics card"><meta property="og:description" content="Measured llama-server settings for three models on one 8 GB card, what each flag does, and how to find the fastest ones for your own PC."><meta property="og:type" content="article">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a2540'/%3E%3Cpath d='M4 16h11' stroke='%238fd3ff' stroke-width='4'/%3E%3Cpath d='M18 6v20' stroke='%23ff5c8a' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/guide.css"><script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Fastest llama.cpp settings for an 8 GB graphics card","description":"Measured llama-server settings for three models on one 8 GB card, what each flag does, and how to find the fastest ones for your own PC.","url":"https://nri99.github.io/fastest-llama-cpp-settings/","author":{"@type":"Person","name":"Noah Imre","url":"https://nri99.github.io/"}}</script></head>
+<body><header><nav><a href="/"><b>Noah Imre</b></a><a href="/#work">Projects</a><a href="/#hire">Hire me</a></nav></header>
+<main><h1>Fastest llama.cpp settings for an 8 GB graphics card</h1>
+<p class="lead">There isn't one best set. I measured three models on the same card, and each one won with different settings. Here are the winners, what each flag does, and how to find yours.</p>
+<h2>What won on my PC</h2>
+<p>Radeon RX 6650 XT with 8 GB, 32 GB of RAM, Vulkan, 32K context, measured in December 2026. Speeds are in tokens per second.</p>
+<div class="wins">
+<div><span class="big">41.9</span><h3>Qwen3.5-9B, IQ4_XS</h3><p>Fits on the card. Reads prompts at 322.</p><pre>llama-server -m model.gguf -c 32768 \
+  -ngl 999 -fa on -ctk q8_0 -ctv q8_0 \
+  -b 4096 -ub 1024 --load-mode none</pre></div>
+<div><span class="big">25.4</span><h3>Qwen3.6-35B-A3B, IQ3_S</h3><p>A mixture-of-experts (MoE) model, split between card and RAM. Reads prompts at 265.</p><pre>llama-server -m model.gguf -c 32768 \
+  --n-cpu-moe 36 --moe-cache-mib 2560 \
+  -fa on --spec-type ngram-mod \
+  -b 4096 -ub 2048 --load-mode none</pre></div>
+<div><span class="big">5.8</span><h3>Qwen3.8 Flash Next, IQ1_S</h3><p>A large MoE model read from disk. It runs, but slowly. Reads prompts at 29.</p><pre>GGML_OP_OFFLOAD_MIN_BATCH=64 \
+llama-server -m model.gguf -c 32768 \
+  --n-cpu-moe 46 -fa on \
+  -b 4096 -ub 1024 --load-mode mmap</pre></div>
+</div>
+<p>These are the winners only. I didn't record llama.cpp's default speed alongside them, so don't read them as "this much faster than default".</p>
+<h2>What each flag does</h2>
+<dl>
+<dt>-ngl 999</dt><dd>Puts every layer on the graphics card. Use it when the whole model fits.</dd>
+<dt>--n-cpu-moe N</dt><dd>For MoE models too big for the card. Keeps the expert weights of the first N layers in RAM. Lower is faster until the card runs out of memory, so lower it in small steps.</dd>
+<dt>--moe-cache-mib N</dt><dd>Sets aside graphics memory to cache experts kept in RAM. It uses space that whole layers could have used, so test it both ways. One of my two MoE winners uses it and the other doesn't.</dd>
+<dt>-ub N</dt><dd>How many prompt tokens are processed at once. The default is 512. All three winners use 1024 or more, at the cost of some graphics memory.</dd>
+<dt>-ctk q8_0 -ctv q8_0</dt><dd>Stores the conversation's cache in less memory. It won on the 9B model only.</dd>
+<dt>-fa on</dt><dd>Flash attention. All three winners use it.</dd>
+<dt>--fit</dt><dd>On by default. It adjusts settings you didn't give so the model fits in memory. Fitting isn't the same as fastest, so it's a good starting point, not an answer.</dd>
+</dl>
+<h2>Find yours by hand</h2>
+<ol>
+<li>Close games and anything else using the card. Start with <code>--fit</code> and write down the speed llama-server prints.</li>
+<li>Leave about 1 GB of graphics memory free. On Windows, going over doesn't always crash. It can spill into slow shared memory, so the only sign is a sudden drop in speed.</li>
+<li>Change one setting at a time and run each one at least three times. Small differences are often noise.</li>
+<li>Test the way you'll use it. A long chat, a coding agent and a big document each favor different settings.</li>
+</ol>
+<h2>Or let a tool do it</h2>
+<p>My free, open-source <a href="https://github.com/nri99/llama-autotune">llama-autotune</a> does those steps for you. It tries the settings above on your PC, throws out ones that run low on memory, and prints the winning command. The default search takes about 10 minutes.</p>
+<pre>llama-autotune tune --server ./llama-server --model ./model.gguf</pre>
+<p class="acts"><a class="btn" href="https://github.com/nri99/llama-autotune/releases/latest">Download for Windows or Linux</a></p>
+</main>
+<footer>Written with AI help. The measurements are from my own PC. Found a mistake? <a href="https://github.com/nri99/nri99.github.io/issues">Tell me</a>.</footer></body></html>
